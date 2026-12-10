@@ -21,6 +21,8 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>body { margin: 0; font
 <h1 style="margin: 40px">A heading</h1>
 <p id="para" style="margin: 40px">Some words to select</p>
 <button id="go" style="position: absolute; left: 600px; top: 300px; width: 120px; height: 40px">Go</button>
+<div style="position: absolute; top: 1500px; left: 0; width: 100%; height: 900px; background: rgb(0, 0, 255)"></div>
+<dialog id="dialog" style="width: 300px; height: 200px; background: rgb(0, 255, 0)" onclick="this.close()"><p id="inside">In the dialog</p></dialog>
 <canvas id="gl" width="100" height="100" style="position: absolute; left: 800px; top: 500px; width: 100px; height: 100px"></canvas>
 <script>addEventListener('keydown', (e) => (window.keys = (window.keys ?? '') + e.key))
 // WebGL drawn every other frame only, as a page might on a 120 Hz screen: between two, the canvas is empty.
@@ -159,14 +161,43 @@ test('pinning in a real browser: a click, an area, several with Shift, selected 
   await click(50, 600)
   assert.ok(!(await ui('.card')), 'a click beside an empty note closes it')
 
+  // An open modal dialog, which closes on any click and on Escape: the pin works over it, and leaves it open.
+  // On a scrolled page, where what is fixed and what is not are far apart.
+  await js(`scrollTo(0, 1600), document.getElementById('dialog').showModal()`)
+  await sleep(100)
+  const open = () => js(`document.getElementById('dialog').open`)
+  await click(...fab)
+  assert.ok(await ui('.hint'), 'the pin can be clicked over a modal dialog')
+  await key('Escape', 'Escape')
+  assert.ok(!(await ui('.layer')) && (await open()), 'Escape stops picking, the dialog stays')
+  await click(...fab)
+  await click(...(await js(`(() => { const r = document.getElementById('inside').getBoundingClientRect(); return [r.x + 10, r.y + 10] })()`)))
+  note = await pin('Say something else')
+  assert.match(note, /- element: `#inside`/)
+  assert.ok(await open(), 'pinning does not close the dialog')
+  const middle = await js(`(() => { const r = document.getElementById('dialog').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round) })()`)
+  // Closed, and removed while open: the pin goes back to the page both times.
+  const home = () => js(`document.querySelector('ai-debug-pins-ui')?.parentNode === document.documentElement`)
+  await js(`document.getElementById('dialog').close()`)
+  assert.ok(await home(), 'the pin leaves a closed dialog')
+  await js(`document.getElementById('dialog').showModal()`)
+  await js(`document.getElementById('dialog').remove()`)
+  assert.ok(await home(), 'the pin survives a dialog taken off the page')
+  await click(...fab)
+  assert.ok(await ui('.hint'), 'and still works')
+
   const files = await readdir(dir)
   const pngs = files.filter((f) => f.endsWith('.png')).sort()
-  assert.equal(pngs.length, 4, 'every note has its picture')
-  // The WebGL canvas, drawn only every other frame, is in every picture.
-  for (const png of pngs) {
+  assert.equal(pngs.length, 5, 'every note has its picture')
+  const colour = async (png, x, y) => {
     const data = (await readFile(join(dir, png))).toString('base64')
-    const red = await js(`new Promise((resolve) => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); resolve([...x.getImageData(850 * devicePixelRatio, 550 * devicePixelRatio, 1, 1).data]) }; img.src = 'data:image/png;base64,${data}' })`)
-    assert.deepEqual(red, [255, 0, 0, 255], 'the WebGL canvas in ' + png)
+    return js(`new Promise((resolve) => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); resolve([...x.getImageData(${x} * devicePixelRatio, ${y} * devicePixelRatio, 1, 1).data]) }; img.src = 'data:image/png;base64,${data}' })`)
   }
+  // The WebGL canvas, drawn only every other frame, is in every picture.
+  const scrolled = pngs.pop()
+  for (const png of pngs) assert.deepEqual(await colour(png, 850, 550), [255, 0, 0, 255], 'the WebGL canvas in ' + png)
+  // The scrolled page, and the dialog where it was on the screen.
+  assert.deepEqual(await colour(scrolled, 50, 100), [0, 0, 255, 255], 'the page where it was scrolled to')
+  assert.deepEqual(await colour(scrolled, ...middle), [0, 255, 0, 255], 'the dialog in the picture')
   assert.deepEqual(errors, [])
 })

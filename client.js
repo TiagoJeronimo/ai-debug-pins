@@ -85,10 +85,27 @@ ui.innerHTML = `<style>
     <button class="send" type="submit" disabled>Pin</button></div>
 </form>
 <div class="toast top" role="status" hidden></div>`
-document.documentElement.append(host)
-// Keys typed into the note stay in the note: a game listening on the window would otherwise move its camera on WASD.
-// Stopped on the host, which they pass on their way out of the shadow root, before any listener on the page sees them.
-for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation())
+// An open modal <dialog> blocks everything outside it, whatever its z-index: the UI moves inside it while it is open,
+// as a popover, which puts it above the dialog and out of its layout.
+// ponytail: only dialogs in the page itself; one inside a web component's shadow root is not seen.
+let lastOpened = null
+function settle(changes = []) {
+  for (const { type, target } of changes) if (type === 'attributes' && target.matches('dialog:modal')) lastOpened = target
+  const modal = lastOpened?.matches('dialog:modal') ? lastOpened : [...document.querySelectorAll('dialog:modal')].at(-1)
+  const home = modal ?? document.documentElement
+  if (host.parentNode === home) return
+  home.append(host)
+  host.popover = modal ? 'manual' : null
+  if (modal) host.showPopover()
+}
+settle()
+// Elements removed are watched too: a dialog taken off the page while open would take the UI with it.
+new MutationObserver(settle).observe(document, { subtree: true, childList: true, attributeFilter: ['open'] })
+// What happens in the note stays in the note: a game listening on the window would otherwise move its camera on WASD,
+// and a dialog that closes on a click would close. Stopped on the host, which events pass on their way out of the
+// shadow root, before any listener on the page sees them.
+for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'])
+  host.addEventListener(type, (e) => e.stopPropagation())
 
 const find = (selector) => ui.querySelector(selector)
 const pinButton = find('.fab')
@@ -162,7 +179,12 @@ pinButton.onpointerdown = () => (selectionAtPress = selectedText())
 pinButton.onclick = () => start(selectionAtPress)
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !layer.hidden) return reset()
+  if (e.key === 'Escape' && !layer.hidden) {
+    // Only the note: an open dialog would close on the same key.
+    e.preventDefault()
+    e.stopPropagation()
+    return reset()
+  }
   // Alt+Shift+P. Not while a note is being written: it would lose the words.
   const shortcut = e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP'
   if (shortcut && !cardOpen) {
@@ -386,14 +408,23 @@ function drawnCanvases() {
 // The page draws its own picture: no permission, no extension. The note's UI is left out.
 async function picture() {
   const { createContext, domToCanvas } = await import('./modern-screenshot.js')
-  const context = await createContext(document.documentElement, {
+  const root = document.documentElement
+  // At least the window: a page whose content is all fixed (a game) measures zero high.
+  const pageHeight = Math.max(root.scrollHeight, innerHeight)
+  const context = await createContext(root, {
     scale: devicePixelRatio,
-    // The window's width, not the page's: a page a little wider than the window (something poking out on the right)
-    // would otherwise be laid out again for a wider screen, with other margins and line breaks.
-    width: document.documentElement.clientWidth,
-    // All of it, to scroll to where the screen was. At least the screen: a page whose content is all fixed (a game)
-    // measures zero high.
-    height: Math.max(document.documentElement.scrollHeight, innerHeight),
+    // The window, not the whole page. Its width: a page a little wider than the window (something poking out on the
+    // right) would otherwise be laid out again for a wider screen, with other margins and line breaks.
+    width: root.clientWidth,
+    height: innerHeight,
+    // The page inside is its full height, slid up by how far it was scrolled. By its position and not a transform,
+    // so what is fixed to the window (a modal, a top bar) stays where it was on the screen.
+    onCloneNode: (page) => Object.assign(page.style, {
+      height: pageHeight + 'px',
+      position: 'relative',
+      top: -scrollY + 'px',
+      left: -scrollX + 'px',
+    }),
     filter: (node) => node !== host,
     // Getting ready waits for every image on the page to load, and one left to load lazily further down never starts.
     // Those on screen have loaded already; the rest are not in the picture anyway.
@@ -405,14 +436,7 @@ async function picture() {
   // The canvases are copied the moment they are drawn, and the picture is made of those copies.
   const copies = await drawnCanvases()
   for (const [canvas, url] of copies) canvas.toDataURL = () => url
-  const page = await domToCanvas(context).finally(() => copies.forEach(([canvas]) => delete canvas.toDataURL))
-  // The whole page is drawn; keep the part that was on screen.
-  const scale = devicePixelRatio
-  const canvas = document.createElement('canvas')
-  canvas.width = innerWidth * scale
-  canvas.height = innerHeight * scale
-  canvas.getContext('2d').drawImage(page, -scrollX * scale, -scrollY * scale)
-  return canvas
+  return domToCanvas(context).finally(() => copies.forEach(([canvas]) => delete canvas.toDataURL))
 }
 
 // Draws the marks on the picture, as they were on the screen, and returns it as base64 PNG.
