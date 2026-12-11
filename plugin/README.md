@@ -39,9 +39,8 @@ area, hold Shift for several things. Then write to Claude Code as usual:
 ## What it runs, and what it reads
 
 - **When you send a message**, a hook looks for `.notes/notes.md` in your project: where Claude is and the folders
-  above it, and the folder the session began in with, if it is a project (it has a `.git` or a `package.json`), the two levels
-  below it. New notes are added to the message,
-  with a line asking Claude to act on them, and marked read. You see "📍 2 notes sent with this message". It asks git
+  above it, and the folder the session began in, with two levels below it if it is a project (it has a `.git` or a
+  `package.json`). New notes are added to the message, with a line asking Claude to act on them, and marked read. You see "📍 2 notes sent with this message". It asks git
   whether it tracks the file: one that came with a repository is not passed on, and the chat says so.
 - **Once per web project without the button**, the hook reads `package.json` and asks Claude to offer the set-up. It
   keeps a list of the folders it has asked about, in the plugin's own data folder, so as not to ask again.
