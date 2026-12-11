@@ -26,7 +26,7 @@ project, for development only.
      `<script type="module">if (['localhost', '127.0.0.1'].includes(location.hostname)) import('http://localhost:7777/client.js')</script>`
      The page has to come from a local server (`http://localhost:...`): one opened as a file gets no button.
      These also need the notes server running in the project folder, beside the dev server:
-     `npx --no-install ai-debug-pins`, or where there is no `package.json` (skip step 2), `npx -y ai-debug-pins@0.7.6`.
+     `npx --no-install ai-debug-pins`, or where there is no `package.json` (skip step 2), `npx -y ai-debug-pins@0.7.7`.
      Leave starting it to the user, and say so in step 4.
    The script tag must never reach production. Notes are saved in `.notes/`, which ignores itself in git: leave
    `.gitignore` alone. Change nothing else, and do not commit.

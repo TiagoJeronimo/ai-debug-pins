@@ -27,9 +27,19 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>body { margin: 0; font
 <canvas id="gl2" width="100" height="100" style="position: absolute; left: 800px; top: 380px; width: 100px; height: 100px"></canvas>
 <div id="pane" style="position: absolute; left: 300px; top: 420px; width: 100px; height: 100px; overflow: auto">
   <div style="height: 300px"></div><div style="height: 300px; background: rgb(255, 255, 0)"></div></div>
+<div style="position: fixed; left: 20px; top: 160px; width: 400px">
+  <div class="auto" style="width: 100px; height: 30px; margin: 0 auto; background: rgb(255, 0, 255)"></div>
+  <div style="display: flex; height: 60px"><div class="auto" style="width: 50px; height: 20px; margin: auto 0 auto auto; background: rgb(0, 255, 255)"></div></div></div>
 <div id="menu" popover style="inset: auto; left: 100px; top: 250px; width: 200px; height: 100px; margin: 0">
   <button id="buy" onclick="window.bought = true" style="margin: 30px">Buy</button></div>
 <script>addEventListener('keydown', (e) => (window.keys = (window.keys ?? '') + e.key))
+// Chrome now and then answers 0px for a margin that is auto (seen while something inside it moves). Here it always does.
+const computed = getComputedStyle
+window.getComputedStyle = (el, pseudo) => {
+  const style = computed(el, pseudo)
+  if (el.matches?.('.auto')) style.getPropertyValue = (name) => (name.startsWith('margin-') ? '0px' : CSSStyleDeclaration.prototype.getPropertyValue.call(style, name))
+  return style
+}
 // WebGL drawn every other frame only, as a page might on a 120 Hz screen: between two, the canvas is empty.
 const gl = document.getElementById('gl').getContext('webgl')
 let odd = false
@@ -248,9 +258,14 @@ test('pinning in a real browser: a click, an area, several with Shift, selected 
     assert.deepEqual(await colour(png, 850, 550), [255, 0, 0, 255], 'the WebGL canvas in ' + png)
     assert.deepEqual(await colour(png, 850, 430), [0, 0, 255, 255], 'the second WebGL canvas in ' + png)
   }
+  // What is absolute is where it was, though the page begins with a heading and its margin.
+  assert.deepEqual(await colour(pngs[0], 850, 505), [255, 0, 0, 255], 'the top of the canvas')
   // The pane where it was scrolled to, and the page's colour where the body has ended.
   assert.deepEqual(await colour(pngs[0], 350, 470), [255, 255, 0, 255], 'the scrolled pane')
   assert.deepEqual(await colour(pngs[0], 500, 280), [250, 240, 230, 255], 'the page’s colour below the body')
+  // What auto margins place (a centred box, a flex item pushed right and to the middle), though the browser said 0px.
+  assert.deepEqual(await colour(pngs[0], 240, 175), [255, 0, 255, 255], 'the centred box')
+  assert.deepEqual(await colour(pngs[0], 395, 220), [0, 255, 255, 255], 'the flex item pushed by auto margins')
   // The scrolled page, and the dialog where it was on the screen.
   assert.deepEqual(await colour(scrolled, 50, 100), [0, 0, 255, 255], 'the page where it was scrolled to')
   assert.deepEqual(await colour(scrolled, ...middle), [0, 255, 0, 255], 'the dialog in the picture')

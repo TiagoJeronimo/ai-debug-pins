@@ -443,6 +443,9 @@ async function picture() {
         top: -scrollY + 'px',
         left: -scrollX + 'px',
       })
+      // On the page, the margin of what comes first (a heading) stops at the html. In the copy, where the html is one
+      // more box, it would go through and push it down, and what is placed from its corner (absolute) with it.
+      if (getComputedStyle(root).display === 'block') page.style.display = 'flow-root'
       // The page's own scroll is in that slide already: what restoreScrollPosition (below) added for it is taken off
       // again. A transform left on the body, even one that moves nothing, would unfix what is fixed to the window.
       for (const child of page.children) {
@@ -465,6 +468,23 @@ async function picture() {
   })
   // Fetching what the picture needs (fonts, images) may take longer.
   context.timeout = 3000
+  // The copy is built from what the browser says each style comes to, and Chrome now and then says 0px for a margin
+  // that is auto (seen while something inside it moves): a centred page came out against the left edge. So where the
+  // page's own style says auto, the copy is told auto.
+  context.ownerWindow = {
+    getComputedStyle: (el, pseudo) => {
+      const style = getComputedStyle(el, pseudo)
+      const own = !pseudo && el.computedStyleMap?.()
+      if (!own) return style
+      return {
+        length: style.length,
+        item: (i) => style.item(i),
+        getPropertyPriority: (name) => style.getPropertyPriority(name),
+        getPropertyValue: (name) =>
+          name.startsWith('margin-') && own.get(name)?.value === 'auto' ? 'auto' : style.getPropertyValue(name),
+      }
+    },
+  }
   // The canvases are copied the moment they are drawn, and the picture is made of those copies.
   const copies = await drawnCanvases()
   for (const [canvas, url] of copies) canvas.toDataURL = () => url
