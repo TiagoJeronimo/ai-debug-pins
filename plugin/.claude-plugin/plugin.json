@@ -2,7 +2,7 @@
   "name": "ai-debug-pins",
   "displayName": "AI Debug Pins",
   "description": "Click a spot on your dev page and type a note: Claude gets a picture with a ring where you clicked, your words, and the code they point at.",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "author": {
     "name": "Tiago Jerónimo Silva",
     "url": "https://github.com/TiagoJeronimo"

@@ -1,5 +1,6 @@
 // Writing and reading .notes/notes.md. Shared by the Vite plugin (writes) and the Claude Code hook (reads).
 // In the plugin's folder, as that is all Claude Code copies; .mjs, as it has no package.json to say these are modules.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises'
 import { dirname, join, relative, isAbsolute } from 'node:path'
 
@@ -11,7 +12,9 @@ export async function saveNote(dir, note, png) {
   await writeFile(join(dir, '.gitignore'), '*\n')
   const id = (note.time instanceof Date ? note.time : new Date()).toISOString().replace(/[:.]/g, '-')
   if (png) await writeFile(join(dir, id + '.png'), png)
-  const quote = String(note.note ?? '').trim().split('\n').map((l) => '> ' + l).join('\n')
+  // Every kind of line end: the readers below take any of them for the start of a line, and a line that began
+  // with "## " would be a heading of its own.
+  const quote = String(note.note ?? '').trim().split(/\r\n|[\n\r\u2028\u2029]/).map((l) => '> ' + l).join('\n')
   // A server component's file comes as a path on disk: shown from the project's root, like the others.
   const root = dirname(dir)
   const about = (t) => {
@@ -47,9 +50,14 @@ export async function saveNote(dir, note, png) {
 /** Returns the notes still marked new; `take` marks them read. */
 export async function newNotes(dir, take = false) {
   const file = join(dir, 'notes.md')
-  const md = await readFile(file, 'utf8').catch(() => '')
+  // Read and written in one go, with nothing awaited in between: the server may save a note at any moment, and one
+  // saved between the two would be lost.
+  let md = ''
+  try {
+    md = readFileSync(file, 'utf8')
+  } catch {}
   const fresh = md.split(/(?=^## )/m).filter((s) => /^## .* · new$/m.test(s.split('\n')[0]))
-  if (take && fresh.length) await writeFile(file, md.replace(/^(## .*) · new$/gm, '$1 · read'))
+  if (take && fresh.length) writeFileSync(file, md.replace(/^(## .*) · new$/gm, '$1 · read'))
   return fresh.map((s) => s.trim())
 }
 
@@ -64,6 +72,7 @@ export async function clearDone(dir) {
   const gone = parts.filter(done)
   if (!gone.length) return 0
   await writeFile(file, parts.filter((s) => !done(s)).join(''))
-  for (const s of gone) await rm(join(dir, s.match(/^## (\S+)/)[1] + '.png'), { force: true })
+  // Only a picture of ours, in this folder: a heading written by hand could name any path.
+  for (const s of gone) if (/^## [\dTZ-]+ /.test(s)) await rm(join(dir, s.match(/^## (\S+)/)[1] + '.png'), { force: true })
   return gone.length
 }

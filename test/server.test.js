@@ -32,4 +32,7 @@ test('the standalone server takes notes from local pages only', async (t) => {
   assert.equal(pre.status, 204)
   assert.equal((await fetch(url + 'client.js')).status, 200)
   assert.equal((await fetch(url + 'modern-screenshot.js')).status, 200)
+  // Names that every object has are not files: asking for one must not bring the server down.
+  for (const name of ['constructor', 'toString', '__proto__']) assert.equal((await fetch(url + name)).status, 404)
+  assert.equal((await fetch(url + 'client.js')).status, 200)
 })

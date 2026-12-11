@@ -38,8 +38,11 @@ area, hold Shift for several things. Then write to Claude Code as usual:
 
 ## What it runs, and what it reads
 
-- **When you send a message**, a hook looks in `.notes/notes.md` in your project. New notes are added to the message,
-  with a line asking Claude to act on them, and marked read. You see "📍 2 notes sent with this message".
+- **When you send a message**, a hook looks for `.notes/notes.md` in your project: where Claude is and the folders
+  above it, and the folder the session began in with, if it is a project (it has a `.git` or a `package.json`), the two levels
+  below it. New notes are added to the message,
+  with a line asking Claude to act on them, and marked read. You see "📍 2 notes sent with this message". It asks git
+  whether it tracks the file: one that came with a repository is not passed on, and the chat says so.
 - **Once per web project without the button**, the hook reads `package.json` and asks Claude to offer the set-up. It
   keeps a list of the folders it has asked about, in the plugin's own data folder, so as not to ask again.
 - **When Claude finishes a turn**, the same hook says if notes are waiting.
@@ -55,8 +58,8 @@ To stop the hook, set `AI_DEBUG_PINS_HOOK=0`; "read my notes" still works.
 ## If something is off
 
 - **No pin on the page:** restart the dev server. It shows only in development.
-- **"Pinned in .notes/notes.md", but Claude says nothing of it:** start a new Claude Code session, in the project's own
-  folder: hooks load when a session starts, and look for `.notes/` there.
+- **Pinned, but Claude says nothing of it:** start a new Claude Code session in the project (hooks load when a session
+  starts), or say "read my notes".
 - **Anything else:** [open an issue](https://github.com/TiagoJeronimo/ai-debug-pins/issues).
 
 MIT licence. Source, tests and the full story: [github.com/TiagoJeronimo/ai-debug-pins](https://github.com/TiagoJeronimo/ai-debug-pins).

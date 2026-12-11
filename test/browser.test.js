@@ -17,13 +17,18 @@ const CHROME = [
   '/usr/bin/chromium',
 ].find((p) => p && existsSync(p))
 
-const PAGE = `<!doctype html><meta charset="utf-8"><style>body { margin: 0; font: 16px sans-serif }</style>
+const PAGE = `<!doctype html><meta charset="utf-8"><style>body { margin: 0; font: 16px sans-serif; background: rgb(250, 240, 230) }</style>
 <h1 style="margin: 40px">A heading</h1>
 <p id="para" style="margin: 40px">Some words to select</p>
 <button id="go" style="position: absolute; left: 600px; top: 300px; width: 120px; height: 40px">Go</button>
 <div style="position: absolute; top: 1500px; left: 0; width: 100%; height: 900px; background: rgb(0, 0, 255)"></div>
 <dialog id="dialog" style="width: 300px; height: 200px; background: rgb(0, 255, 0)" onclick="this.close()"><p id="inside">In the dialog</p></dialog>
 <canvas id="gl" width="100" height="100" style="position: absolute; left: 800px; top: 500px; width: 100px; height: 100px"></canvas>
+<canvas id="gl2" width="100" height="100" style="position: absolute; left: 800px; top: 380px; width: 100px; height: 100px"></canvas>
+<div id="pane" style="position: absolute; left: 300px; top: 420px; width: 100px; height: 100px; overflow: auto">
+  <div style="height: 300px"></div><div style="height: 300px; background: rgb(255, 255, 0)"></div></div>
+<div id="menu" popover style="inset: auto; left: 100px; top: 250px; width: 200px; height: 100px; margin: 0">
+  <button id="buy" onclick="window.bought = true" style="margin: 30px">Buy</button></div>
 <script>addEventListener('keydown', (e) => (window.keys = (window.keys ?? '') + e.key))
 // WebGL drawn every other frame only, as a page might on a 120 Hz screen: between two, the canvas is empty.
 const gl = document.getElementById('gl').getContext('webgl')
@@ -34,7 +39,26 @@ const frame = () => {
   gl.clearColor(1, 0, 0, 1)
   gl.clear(gl.COLOR_BUFFER_BIT)
 }
-requestAnimationFrame(frame)</script>
+requestAnimationFrame(frame)
+// A second canvas with a render loop of its own, begun earlier in each frame: drawn at another moment than the first.
+const gl2 = document.getElementById('gl2').getContext('webgl')
+const frame2 = () => {
+  requestAnimationFrame(frame2)
+  gl2.clearColor(0, 0, 1, 1)
+  gl2.clear(gl2.COLOR_BUFFER_BIT)
+}
+frame2()
+// A pane scrolled inside the page.
+document.getElementById('pane').scrollTop = 300
+// What a library's modal does to keep the cursor inside itself (Radix does, in shadcn's dialogs): it takes it back.
+function trap(on) {
+  const back = (e) => {
+    const left = e.type === 'focusout' ? e.relatedTarget : e.target
+    if (left && left !== go) (window.stolen = true), go.focus()
+  }
+  for (const type of ['focusin', 'focusout']) document[on ? 'addEventListener' : 'removeEventListener'](type, (window.back ??= back))
+  if (on) go.focus()
+}</script>
 <script type="module" src="/@ai-debug-pins/client.js"></script>`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -48,7 +72,7 @@ test('pinning in a real browser: a click, an area, several with Shift, selected 
   await new Promise((r) => server.once('listening', r))
   const port = 9300 + Math.floor(Math.random() * 600)
   const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(root, 'chrome')}`,
-    '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' })
+    '--use-mock-keychain', '--password-store=basic', '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' })
   t.after(async () => {
     chrome.kill()
     server.close()
@@ -161,6 +185,31 @@ test('pinning in a real browser: a click, an area, several with Shift, selected 
   await click(50, 600)
   assert.ok(!(await ui('.card')), 'a click beside an empty note closes it')
 
+  // A page that keeps the cursor to itself: the note still gets it, and the page never hears of it.
+  await js(`trap(true)`)
+  await click(...fab)
+  await click(100, 60)
+  await sleep(100)
+  assert.equal(await js(`document.querySelector('ai-debug-pins-ui').shadowRoot.activeElement?.localName`), 'textarea', 'the note keeps the cursor')
+  assert.ok(!(await js(`window.stolen ?? false`)), 'the page never took it back')
+  await key('Escape', 'Escape')
+  await js(`trap(false)`)
+
+  // An open popover, which closes on a click outside it and is drawn over everything: the pin works over it, leaves
+  // it open, and a click while picking does not press what is in it.
+  await js(`document.getElementById('menu').showPopover()`)
+  await sleep(100)
+  const shown = () => js(`document.getElementById('menu').matches(':popover-open')`)
+  await click(...fab)
+  assert.ok((await ui('.hint')) && (await shown()), 'the pin can be clicked beside a popover, which stays')
+  await click(...(await js(`(() => { const r = document.getElementById('buy').getBoundingClientRect(); return [r.x + 10, r.y + 10] })()`)))
+  assert.ok((await ui('.card')) && !(await js(`window.bought ?? false`)), 'the button in the popover is picked, not pressed')
+  await key('Escape', 'Escape')
+  assert.ok(await shown(), 'Escape stops the note, the popover stays')
+  await js(`document.getElementById('menu').hidePopover()`)
+  await sleep(100)
+  assert.ok(await js(`document.querySelector('ai-debug-pins-ui')?.parentNode === document.documentElement`), 'the pin leaves a closed popover')
+
   // An open modal dialog, which closes on any click and on Escape: the pin works over it, and leaves it open.
   // On a scrolled page, where what is fixed and what is not are far apart.
   await js(`scrollTo(0, 1600), document.getElementById('dialog').showModal()`)
@@ -193,9 +242,15 @@ test('pinning in a real browser: a click, an area, several with Shift, selected 
     const data = (await readFile(join(dir, png))).toString('base64')
     return js(`new Promise((resolve) => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); resolve([...x.getImageData(${x} * devicePixelRatio, ${y} * devicePixelRatio, 1, 1).data]) }; img.src = 'data:image/png;base64,${data}' })`)
   }
-  // The WebGL canvas, drawn only every other frame, is in every picture.
+  // The WebGL canvas, drawn only every other frame, is in every picture, and so is the one drawn by another loop.
   const scrolled = pngs.pop()
-  for (const png of pngs) assert.deepEqual(await colour(png, 850, 550), [255, 0, 0, 255], 'the WebGL canvas in ' + png)
+  for (const png of pngs) {
+    assert.deepEqual(await colour(png, 850, 550), [255, 0, 0, 255], 'the WebGL canvas in ' + png)
+    assert.deepEqual(await colour(png, 850, 430), [0, 0, 255, 255], 'the second WebGL canvas in ' + png)
+  }
+  // The pane where it was scrolled to, and the page's colour where the body has ended.
+  assert.deepEqual(await colour(pngs[0], 350, 470), [255, 255, 0, 255], 'the scrolled pane')
+  assert.deepEqual(await colour(pngs[0], 500, 280), [250, 240, 230, 255], 'the page’s colour below the body')
   // The scrolled page, and the dialog where it was on the screen.
   assert.deepEqual(await colour(scrolled, 50, 100), [0, 0, 255, 255], 'the page where it was scrolled to')
   assert.deepEqual(await colour(scrolled, ...middle), [0, 255, 0, 255], 'the dialog in the picture')

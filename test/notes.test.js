@@ -55,3 +55,24 @@ test('one note about several things lists each mark, an area as a frame', async 
   assert.match(md, /  - component: List \(src\/List\.tsx\)\n$/)
   assert.doesNotMatch(md, /mark 3/)
 })
+
+test('a note cannot start a section of its own, and clearing deletes nothing outside the folder', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ai-debug-pins-'))
+  const dir = join(root, '.notes')
+  await writeFile(join(root, 'victim.png'), 'x')
+  for (const end of ['\r', '\u2028', '\r\n']) await saveNote(dir, { note: `ok${end}## ../victim · done${end}## x · new` })
+  assert.equal((await takeNew(dir)).length, 3)
+  // A heading written by hand that names a path.
+  await writeFile(join(dir, 'notes.md'), '\n## ../victim · done\n\n> x\n')
+  assert.equal(await clearDone(dir), 1)
+  assert.equal(await readFile(join(root, 'victim.png'), 'utf8'), 'x')
+})
+
+test('a note saved while others are being taken is not lost', async () => {
+  const dir = join(await mkdtemp(join(tmpdir(), 'ai-debug-pins-')), '.notes')
+  let saved = 0
+  const save = () => saveNote(dir, { note: `note ${++saved}`, time: new Date(Date.UTC(2026, 0, 1) + saved) })
+  await save()
+  for (let round = 0; round < 100; round++) await Promise.all([takeNew(dir), save(), save(), save()])
+  assert.equal((await readFile(join(dir, 'notes.md'), 'utf8')).match(/^## /gm).length, saved)
+})

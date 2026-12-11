@@ -45,6 +45,9 @@ Notes pinned while Claude is busy wait for your next message; at the end of each
 
 Or say "read my notes" at any time, for every note not yet done.
 
+The notes reach a Claude Code session in the project: begun in the folder the dev server runs in, below it, or up to
+two folders above it (the top of a monorepo, for an app in `apps/web`).
+
 A handled note stays in the file, marked done, with its picture beside it: a record of what you asked for. Say
 "clear my notes" to delete the done ones and their pictures.
 
@@ -63,7 +66,8 @@ Notes live in `.notes/notes.md`, pictures beside them; `.notes/` ignores itself 
 - component: Canvas ← Picture ← CastlePage (src/games/Picture.tsx)
 ```
 
-On React pages it finds the nearest components and the file they are in. A note about several things lists each as
+On React pages it finds the nearest components and the file they are in (not for what a Next.js server component
+renders: there the note has the element and its text). A note about several things lists each as
 `mark 1`, `mark 2`..., an area as `area: left, top, width x height`.
 
 ## Set it up by hand
@@ -105,8 +109,8 @@ export default defineNuxtConfig({ vite: { plugins: [debugPins()] } })
 
 SvelteKit and React Router use `vite.config` as above. Only on `vite serve`: nothing reaches a build.
 
-**2b. Anything else** (Next.js, Angular, webpack, Rails, Django, plain HTML...): run the notes server in your project
-folder, beside your dev server,
+**2b. Anything else** (Next.js, Angular, webpack, Rails, Django, plain HTML from a local server...): run the notes
+server in your project folder, beside your dev server,
 
 ```bash
 npx ai-debug-pins
@@ -126,7 +130,8 @@ In Next.js, for example, in `app/layout.tsx`:
 {process.env.NODE_ENV === 'development' && <script type="module" src="http://localhost:7777/client.js" />}
 ```
 
-It takes notes only from pages on your own machine. Another port: `npx ai-debug-pins 7778`.
+It takes notes only from pages on your own machine, served from a local address (`http://localhost:3000`): a page
+opened as a file gets no button. Another port: `npx ai-debug-pins 7778`.
 
 To stop notes going along with your messages, set `AI_DEBUG_PINS_HOOK=0`; "read my notes" still works.
 
@@ -147,6 +152,9 @@ A note goes to an AI agent that is told to act on it, so the server takes notes 
 request has to come from this computer (not the network, even if your dev server listens there) and from a page on
 `localhost`, `127.0.0.1`, `[::1]` or `*.localhost`. Any other site open in your browser, including one that points its
 DNS at your machine, is turned away. Notes are capped in size and pictures must be PNGs.
+
+`.notes/` ignores itself in git, so a `notes.md` that git tracks came with the repository, not from you: the plugin
+does not pass it on, and says so in the chat.
 
 Pinning from your phone over the network is therefore not possible. That is on purpose.
 

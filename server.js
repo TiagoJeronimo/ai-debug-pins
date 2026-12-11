@@ -49,7 +49,8 @@ export function handler({ dir = '.notes', prefix = '/', log = console.log } = {}
       res.setHeader('access-control-allow-headers', 'content-type')
       res.setHeader('vary', 'origin')
     }
-    if (req.method === 'GET' && FILES[name]) {
+    // hasOwn: "constructor" and the like are names of every object, and not files; reading one brought the server down.
+    if (req.method === 'GET' && Object.hasOwn(FILES, name)) {
       res.setHeader('content-type', 'text/javascript')
       return res.end(await readFile(FILES[name]))
     }

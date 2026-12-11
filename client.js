@@ -85,27 +85,37 @@ ui.innerHTML = `<style>
     <button class="send" type="submit" disabled>Pin</button></div>
 </form>
 <div class="toast top" role="status" hidden></div>`
-// An open modal <dialog> blocks everything outside it, whatever its z-index: the UI moves inside it while it is open,
-// as a popover, which puts it above the dialog and out of its layout.
-// ponytail: only dialogs in the page itself; one inside a web component's shadow root is not seen.
+// An open modal <dialog> blocks everything outside it, and an open popover is drawn over everything, whatever the
+// z-index: the UI moves inside the one on top while it is open, as a popover of its own, which puts it above and out
+// of the layout. Inside, a click on the UI also counts as a click in the page's popover, and does not close it.
+// ponytail: only those in the page itself; one inside a web component's shadow root is not seen.
+const ON_TOP = CSS.supports('selector(:popover-open)') ? 'dialog:modal, :popover-open' : 'dialog:modal'
+const onTop = (el) => el && el !== host && el.matches(ON_TOP)
 let lastOpened = null
 function settle(changes = []) {
-  for (const { type, target } of changes) if (type === 'attributes' && target.matches('dialog:modal')) lastOpened = target
-  const modal = lastOpened?.matches('dialog:modal') ? lastOpened : [...document.querySelectorAll('dialog:modal')].at(-1)
-  const home = modal ?? document.documentElement
+  for (const { type, target } of changes) if (type !== 'childList' && onTop(target)) lastOpened = target
+  const top = onTop(lastOpened) ? lastOpened : [...document.querySelectorAll(ON_TOP)].filter(onTop).at(-1)
+  const home = top ?? document.documentElement
   if (host.parentNode === home) return
   home.append(host)
-  host.popover = modal ? 'manual' : null
-  if (modal) host.showPopover()
+  host.popover = top ? 'manual' : null
+  if (top) host.showPopover()
 }
 settle()
 // Elements removed are watched too: a dialog taken off the page while open would take the UI with it.
 new MutationObserver(settle).observe(document, { subtree: true, childList: true, attributeFilter: ['open'] })
+// A popover says when it opens and closes (the event does not bubble: heard on its way down).
+addEventListener('toggle', (e) => e.target instanceof Element && settle([e]), true)
 // What happens in the note stays in the note: a game listening on the window would otherwise move its camera on WASD,
 // and a dialog that closes on a click would close. Stopped on the host, which events pass on their way out of the
 // shadow root, before any listener on the page sees them.
 for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'])
   host.addEventListener(type, (e) => e.stopPropagation())
+// A modal made by a library (Radix, and so shadcn; focus-trap) keeps the cursor inside itself: when it sees it move to
+// the note it takes it back, and the keys typed go to the page. It never sees it: stopped at the window, before any
+// listener of the page, both the cursor arriving here and its leaving the page for here.
+for (const type of ['focusin', 'focusout'])
+  addEventListener(type, (e) => (e.target === host || e.relatedTarget === host) && e.stopImmediatePropagation(), true)
 
 const find = (selector) => ui.querySelector(selector)
 const pinButton = find('.fab')
@@ -371,37 +381,44 @@ const visibleText = (el) => (el?.innerText || el?.getAttribute?.('aria-label') |
 
 // A WebGL canvas holds its picture only until the frame it was drawn in reaches the screen (unless the page asked for
 // preserveDrawingBuffer). A page need not draw every frame (one that draws every other frame on a 120 Hz screen), so
-// waiting for a frame is not enough: this waits for the page to draw, and copies every canvas straight after, before
-// the frame ends. A page that draws nothing (no WebGL, a tab in the background) is copied after a few frames, or half
-// a second.
+// waiting for a frame is not enough: this watches the page draw for a few frames (or half a second, for a tab in the
+// background), and copies each canvas straight after it is drawn on, before the frame ends. Each by itself: a page
+// with two canvases may draw them at different moments (two render loops). A canvas nobody drew on (not WebGL, or
+// drawn once and left) is copied at the end, as it is.
 function drawnCanvases() {
   return new Promise((resolve) => {
     const kinds = [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext].filter(Boolean)
     const names = ['clear', 'drawArrays', 'drawElements']
     const own = kinds.flatMap((kind) => names.map((name) => [kind.prototype, name, kind.prototype[name]]))
+    const copies = new Map()
+    const waiting = new Set()
     let done = false
     let frames = 0
-    const copy = () => {
+    const copy = (canvas) => {
+      waiting.delete(canvas)
+      try {
+        copies.set(canvas, canvas.toDataURL())
+      } catch {} // a canvas with pictures from another site, or one drawn off the page, cannot be read
+    }
+    const finish = () => {
       if (done) return
       done = true
       for (const [proto, name, fn] of own) proto[name] = fn
-      resolve([...document.querySelectorAll('canvas')].flatMap((canvas) => {
-        try {
-          return [[canvas, canvas.toDataURL()]]
-        } catch {
-          return [] // a canvas with pictures from another site cannot be read
-        }
-      }))
+      for (const canvas of document.querySelectorAll('canvas')) if (!copies.has(canvas)) copy(canvas)
+      resolve([...copies])
     }
-    // After the first draw call, the rest of the frame is drawn in the same go: the copy waits for that go to end.
+    // After a canvas's first draw call, the rest of its frame is drawn in the same go: its copy waits for that go to end.
     for (const [proto, name, fn] of own)
       proto[name] = function (...args) {
-        if (!done) queueMicrotask(copy)
+        if (!done && !waiting.has(this.canvas)) {
+          waiting.add(this.canvas)
+          queueMicrotask(() => done || copy(this.canvas))
+        }
         return fn.apply(this, args)
       }
-    const frame = () => (++frames > 3 ? copy() : requestAnimationFrame(frame))
+    const frame = () => (++frames > 3 ? finish() : requestAnimationFrame(frame))
     requestAnimationFrame(frame)
-    setTimeout(copy, 500)
+    setTimeout(finish, 500)
   })
 }
 
@@ -419,13 +436,28 @@ async function picture() {
     height: innerHeight,
     // The page inside is its full height, slid up by how far it was scrolled. By its position and not a transform,
     // so what is fixed to the window (a modal, a top bar) stays where it was on the screen.
-    onCloneNode: (page) => Object.assign(page.style, {
-      height: pageHeight + 'px',
-      position: 'relative',
-      top: -scrollY + 'px',
-      left: -scrollX + 'px',
-    }),
+    onCloneNode: (page) => {
+      Object.assign(page.style, {
+        height: pageHeight + 'px',
+        position: 'relative',
+        top: -scrollY + 'px',
+        left: -scrollX + 'px',
+      })
+      // The page's own scroll is in that slide already: what restoreScrollPosition (below) added for it is taken off
+      // again. A transform left on the body, even one that moves nothing, would unfix what is fixed to the window.
+      for (const child of page.children) {
+        const matrix = new DOMMatrix(child.style.transform)
+        matrix.e += scrollX
+        matrix.f += scrollY
+        child.style.transform = matrix.isIdentity ? '' : matrix.toString()
+      }
+    },
     filter: (node) => node !== host,
+    // A list or a pane scrolled inside the page (an app that never scrolls the window) is drawn where it was scrolled to.
+    features: { restoreScrollPosition: true },
+    // The page's colour fills the window, also where the body ends sooner; here it would be see-through.
+    backgroundColor:
+      [root, document.body].map((el) => el && getComputedStyle(el).backgroundColor).find((c) => c && !/^transparent$|, 0\)$/.test(c)) ?? '#fff',
     // Getting ready waits for every image on the page to load, and one left to load lazily further down never starts.
     // Those on screen have loaded already; the rest are not in the picture anyway.
     timeout: 300,
