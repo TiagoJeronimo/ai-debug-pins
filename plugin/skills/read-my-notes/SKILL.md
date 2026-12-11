@@ -6,7 +6,8 @@ description: Read the notes the user pinned on their dev pages (.notes/notes.md,
 # Read my notes
 
 1. Read `.notes/notes.md` in the project root. Each note is a `## <id> · <status>` section; status is `new`, `read`
-   or `done`. Work on every note that is not `done`, oldest first. No file or none open: say so and stop.
+   or `done`. Work on every note that is not `done`, oldest first. No file or none open: say so and stop; with no
+   file, and no `ai-debug-pins` in `package.json`, offer to set it up (the set-up-debug-pins skill).
 2. For each note, open its picture (`.notes/<id>.png`) with Read; a red ring is where the user clicked, a red frame an area
    they dragged or text they selected; several marks are numbered, as `mark 1`, `mark 2`... in the note. The `> quote`
    is what they want, about all the marks together. `element`, `text` and `component` point to the code: search for the component name, the file,

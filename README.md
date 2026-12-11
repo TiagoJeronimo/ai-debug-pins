@@ -193,6 +193,9 @@ When the set-up is done, end by telling the user, in a few short lines:
 
 ## Working on it
 
+The Claude Code plugin is the `plugin/` folder, and nothing outside it: that folder is all that gets installed. The rest
+is the npm package. They share `plugin/notes.mjs`, and a version number (`package.json`, `plugin/.claude-plugin/plugin.json`).
+
 ```bash
 npm run demo   # a page with a WebGL canvas
 npm test       # the browser test drives a headless Chrome, and is skipped without one

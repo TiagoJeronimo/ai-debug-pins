@@ -1,4 +1,5 @@
 // Writing and reading .notes/notes.md. Shared by the Vite plugin (writes) and the Claude Code hook (reads).
+// In the plugin's folder, as that is all Claude Code copies; .mjs, as it has no package.json to say these are modules.
 import { mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises'
 import { dirname, join, relative, isAbsolute } from 'node:path'
 

@@ -1,0 +1,21 @@
+{
+  "name": "ai-debug-pins",
+  "displayName": "AI Debug Pins",
+  "description": "Click a spot on your dev page and type a note: Claude gets a picture with a ring where you clicked, your words, and the code they point at.",
+  "version": "0.7.5",
+  "author": {
+    "name": "Tiago Jerónimo Silva",
+    "url": "https://github.com/TiagoJeronimo"
+  },
+  "homepage": "https://github.com/TiagoJeronimo/ai-debug-pins",
+  "repository": "https://github.com/TiagoJeronimo/ai-debug-pins",
+  "license": "MIT",
+  "keywords": [
+    "frontend",
+    "visual-feedback",
+    "screenshot",
+    "annotations",
+    "debugging",
+    "vite"
+  ]
+}

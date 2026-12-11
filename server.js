@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { saveNote } from './notes.js'
+import { saveNote } from './plugin/notes.mjs'
 
 const FILES = {
   'client.js': new URL('./client.js', import.meta.url),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { saveNote, takeNew, clearDone } from '../notes.js'
+import { saveNote, takeNew, clearDone } from '../plugin/notes.mjs'
 
 test('a note is written with its picture, then taken once', async () => {
   const dir = join(await mkdtemp(join(tmpdir(), 'ai-debug-pins-')), '.notes')
